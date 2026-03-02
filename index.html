@@ -3,54 +3,95 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>高頻音頻生成器 (超過 20,000 Hz)</title>
+    <title>反相聲波生成器 (用於噪音抵消測試)</title>
     <style>
-        body { font-family: 'PingFang HK', sans-serif; text-align: center; padding: 50px; }
-        input { width: 200px; padding: 10px; margin: 10px; }
-        button { padding: 10px 20px; margin: 10px; }
+        body { font-family: 'PingFang HK', sans-serif; text-align: center; padding: 50px; background: #f8f9fa; }
+        input, button { padding: 12px 20px; margin: 10px; font-size: 1.1em; }
+        button { cursor: pointer; }
+        #status { margin-top: 20px; font-size: 1.2em; color: #d32f2f; }
     </style>
-
+</head>
+<body>
+    <h1>反相聲波生成器 (21kHz 噪音抵消測試)</h1>
+    <p>輸入頻率 (建議 21000 Hz 左右)，然後選擇播放正常或反相聲波</p>
+    
+    <input type="number" id="frequency" min="100" value="21000" placeholder="頻率 (Hz)">
+    <br>
+    <button onclick="playNormal()">播放正常波</button>
+    <button onclick="playInverted()">播放反相波 (抵消用)</button>
+    <button onclick="stopAll()">停止所有</button>
+    
+    <div id="status">目前狀態：已停止</div>
 
     <script>
-        let audioCtx;
-        let oscillator;
+        let audioCtx = null;
+        let oscillator = null;
+        let gainNode = null;
 
-        function playTone() {
-            const freq = parseFloat(document.getElementById('frequency').value);
-            if (isNaN(freq) || freq <= 0) {
-                alert('請輸入超過 0 Hz 的頻率！');
-                return;
-            }
-
+        function initAudio() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                gainNode = audioCtx.createGain();
+                gainNode.gain.value = 0.5; // 預設音量 50%，避免太大聲
+                gainNode.connect(audioCtx.destination);
             }
+        }
 
+        function createOsc(freq, invert = false) {
             if (oscillator) {
                 oscillator.stop();
+                oscillator.disconnect();
             }
 
             oscillator = audioCtx.createOscillator();
-            oscillator.type = 'sine'; // 純音波
+            oscillator.type = 'sine';
             oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
-            oscillator.connect(audioCtx.destination);
+
+            // 連接方式：osc → gain → destination
+            oscillator.connect(gainNode);
+
+            // 如果要反相，就把 gain 設成負值
+            gainNode.gain.setValueAtTime(invert ? -0.5 : 0.5, audioCtx.currentTime);
+
             oscillator.start();
+            document.getElementById('status').textContent = 
+                `正在播放 ${freq} Hz ${invert ? '反相' : '正常'} 波`;
         }
 
-        function stopTone() {
-                if (oscillator) {
-                    oscillator.stop();
-                    oscillator = null;
-                }
+        function playNormal() {
+            const freq = parseFloat(document.getElementById('frequency').value);
+            if (isNaN(freq) || freq < 0) {
+                alert('請輸入 0 Hz 以上的頻率！');
+                return;
             }
+            initAudio();
+            createOsc(freq, false);
+        }
+
+        function playInverted() {
+            const freq = parseFloat(document.getElementById('frequency').value);
+            if (isNaN(freq) || freq < 0) {
+                alert('請輸入 0 Hz 以上的頻率！');
+                return;
+            }
+            initAudio();
+            createOsc(freq, true);
+        }
+
+        function stopAll() {
+            if (oscillator) {
+                oscillator.stop();
+                oscillator.disconnect();
+                oscillator = null;
+            }
+            document.getElementById('status').textContent = '目前狀態：已停止';
+        }
     </script>
-</head>
-<body>
-    <h1>高頻音頻生成器</h1>
-    <p>輸入頻率 (Hz)，建議超過 20,000，例如 21000：</p>
-    <input type="number" id="frequency" min="20001" value="21000" value="13000">
-    <br>
-    <button onclick="playTone()">播放</button>
-    <button onclick="stopTone()">停止</button>
+
+    <p style="margin-top:40px; color:#555; font-size:0.9em;">
+        注意：21kHz 以上人耳大多聽不到，但手機/電腦喇叭可能會有輕微噪音或振動。<br>
+        真正抵消需要：頻率完全一樣 + 振幅差不多 + 相位對齊（時間延遲要匹配） + 喇叭位置接近噪音來源。<br>
+        這個只是簡單測試工具，房間級抵消很難靠單一喇叭做到。
+    </p>
 </body>
 </html>
